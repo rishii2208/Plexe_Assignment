@@ -1,0 +1,15 @@
+# Core ML
+lightgbm>=4.3,<5
+scikit-learn>=1.5,<2
+pandas>=2.1,<3
+numpy>=1.26,<3
+
+# Explainability
+shap>=0.45,<1
+
+# Serving
+fastapi>=0.110,<1
+uvicorn>=0.24,<1
+
+# Training (optional — not needed for serving)
+mlflow>=2.10,<4
