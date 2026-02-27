@@ -18,17 +18,17 @@ I evaluated five candidate ML problems against the Olist dataset and selected la
 
 **Temporal split:** train < 2018-07-01 (83,905 orders, 7.1% late), test ≥ 2018-07-01 (12,551 orders, 4.8% late).
 
-**Critical finding — temporal distribution shift.** The monthly late rate swings from 1.2% to 19.2%, likely driven by the Feb–Mar 2018 logistics crisis preceding Brazil's truckers' strike. This causes features like `distance_km` (train AUC 0.60 → test AUC 0.38) and `total_freight` (0.58 → 0.40) to *invert direction* across the split. Only `seller_historical_late_rate` remains stable (0.61 → 0.57). Five features were dropped as volatile; 28 stable features were retained.
+**Critical finding — temporal distribution shift.** The monthly late rate swings from 1.2% to 19.2%, likely driven by the Feb–Mar 2018 logistics crisis preceding Brazil's truckers' strike. This causes features like `distance_km` (train AUC 0.60 → test AUC 0.38) and `total_freight` (0.58 → 0.40) to _invert direction_ across the split. Only `seller_historical_late_rate` remains stable (0.61 → 0.57). Five features were dropped as volatile; 28 stable features were retained.
 
 ## Model Results (Honest Assessment)
 
-| Model | Test AUC-ROC | Test F1 | Oracle F1 |
-|---|---|---|---|
-| Majority class (always on-time) | 0.500 | 0.000 | — |
-| Seller rule (rate > 0.10) | — | 0.103 | — |
-| **Seller rate alone** | **0.565** | — | **0.110** |
-| Logistic Regression | 0.526 | 0.065 | 0.098 |
-| LightGBM (28 features) | 0.559 | 0.075 | 0.104 |
+| Model                           | Test AUC-ROC | Test F1 | Oracle F1 |
+| ------------------------------- | ------------ | ------- | --------- |
+| Majority class (always on-time) | 0.500        | 0.000   | —         |
+| Seller rule (rate > 0.10)       | —            | 0.103   | —         |
+| **Seller rate alone**           | **0.565**    | —       | **0.110** |
+| Logistic Regression             | 0.526        | 0.065   | 0.098     |
+| LightGBM (28 features)          | 0.559        | 0.075   | 0.104     |
 
 **The model achieves AUC 0.559 — barely above random.** The raw `seller_historical_late_rate` alone (AUC 0.565) matches the full LightGBM. This is not a modelling failure; it is a data reality. Multivariate features add noise, not signal, because their relationship with lateness inverts across time periods. Precision ≥ 0.20 is mathematically unachievable at a 4.8% base rate with AUC 0.57.
 
@@ -83,13 +83,13 @@ curl -X POST http://localhost:8000/predict \
 pip install -r requirements.txt
 
 # Train models (outputs to models/ and mlruns/)
-python train.py --model both --experiment-name olist-late-v7
+python src/train.py --model both --experiment-name olist-late-v7
 
 # Sliced error analysis
-python error_analysis.py
+python src/evaluate.py
 
 # SHAP plots (saves to experiments/shap_plots/)
-python shap_analysis.py
+python src/shap_analysis.py
 
 # Serve
 uvicorn src.serve:app --host 0.0.0.0 --port 8000
@@ -98,13 +98,19 @@ uvicorn src.serve:app --host 0.0.0.0 --port 8000
 ## Repo Structure
 
 ```
-train.py                 Training pipeline (LR + LightGBM, MLflow, threshold tuning)
-feature_pipeline.py      Feature engineering (28 stable features, temporal leakage guards)
-error_analysis.py        Sliced error analysis (5 dimensions, blind spot detection)
-shap_analysis.py         SHAP beeswarm + waterfall plots with plain-English explanations
-src/serve.py             FastAPI endpoint (/predict, /health)
-Dockerfile               Minimal serving image
-models/                  Saved model bundles (.pkl)
-experiments/shap_plots/  SHAP visualisations
-Dataset/                 Olist CSVs (9 files)
+README.md
+Dockerfile                       Minimal serving image
+requirements.txt
+src/
+  train.py                       Training pipeline (LR + LightGBM, MLflow, threshold tuning)
+  feature_pipeline.py            Feature engineering (28 stable features, temporal leakage guards)
+  evaluate.py                    Sliced error analysis (5 dimensions, blind spot detection)
+  shap_analysis.py               SHAP beeswarm + waterfall plots with plain-English explanations
+  serve.py                       FastAPI endpoint (/predict, /health)
+notebooks/
+  Initial_eda.ipynb              EDA and experimentation
+models/                          Saved model bundles (.pkl)
+experiments/shap_plots/          SHAP visualisations
+ai_chat_logs/                    AI tool conversation exports
+Dataset/                         Olist CSVs (9 files)
 ```

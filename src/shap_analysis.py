@@ -10,8 +10,8 @@ Generates:
   3. Plain-English explanations printed for each case.
 
 Usage:
-    python shap_analysis.py
-    python shap_analysis.py --data-dir Dataset --model-path models/lgbm_model.pkl
+    python src/shap_analysis.py
+    python src/shap_analysis.py --data-dir Dataset --model-path models/lgbm_model.pkl
 
 Author: Rishi
 """

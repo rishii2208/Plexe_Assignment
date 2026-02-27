@@ -12,8 +12,8 @@ per slice across five dimensions:
 Flags slices with recall < 0.40 as "blind spots".
 
 Usage:
-    python error_analysis.py
-    python error_analysis.py --data-dir Dataset --model-path models/lgbm_model.pkl
+    python src/evaluate.py
+    python src/evaluate.py --data-dir Dataset --model-path models/lgbm_model.pkl
 
 Author: Rishi
 """

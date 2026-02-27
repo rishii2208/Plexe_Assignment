@@ -14,9 +14,9 @@ IMPORTANT — Temporal Distribution Shift
     See VOLATILE_FEATURES in feature_pipeline.py for the full rationale.
 
 Usage:
-    python train.py --model lgbm --experiment-name olist-late-v1
-    python train.py --model logistic --experiment-name olist-late-v1
-    python train.py --model both --experiment-name olist-late-v1
+    python src/train.py --model lgbm --experiment-name olist-late-v1
+    python src/train.py --model logistic --experiment-name olist-late-v1
+    python src/train.py --model both --experiment-name olist-late-v1
 
 Author: Rishi
 """

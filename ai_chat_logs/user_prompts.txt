@@ -1,0 +1,231 @@
+Prompt 1: I'm a Forward Deployed Engineer at an ML company working with an online marketplace. Their pain: margins squeezed, sellers complaining, buyers leaving bad reviews. They don't know what ML to build.
+I have the Olist Brazilian E-Commerce dataset (100K orders, 9 tables: orders, items, payments, customers, sellers, products, reviews, geolocation).
+Before I look at the data, help me think through this like a consultant: What are the 4–5 most plausible ML problems a marketplace typically faces? For each, what's the business metric it moves, and what proxy target would I train on? I want to pressure-test my thinking before EDA confirms or kills these hypotheses.
+
+Prompt 2: Cool. I did EDA. below are some findings:
+Brazilian online marketplace (Olist dataset, 99,441 orders, Sept 2016–Oct 2018).
+
+
+Late delivery rate: 8.1% (~8,000 orders delivered after promised date)
+Review scores: 57.8% five-star, 11.5% one-star  bimodal, polarized
+Mean review score: on-time orders = 4.29, late orders = 2.57 , a 1.72-point gap
+97% of orders reach "delivered" , cancellations only 0.6%, so cancellation prediction is low-leverage
+1,343 sellers with 10+ orders; seller late rates range 0–64.3%, mean 7.8%, std 7.8% , high variance suggesting structural seller unreliability, not random noise
+
+My candidate ML problems:
+
+Late delivery risk prediction (binary classification)
+Review score prediction (regression or classification)
+Seller reliability scoring (ranking/scoring)
+Demand forecasting by category/region
+
+Now help me do two things:
+Part A , Score each candidate against these criteria. Be specific to my data, not generic:
+
+Target variable quality (is it clean, unambiguous, available at prediction time?)
+Feature richness (what signals exist in this dataset to predict it?)
+Class balance or regression difficulty
+Business impact if predictions are acted on
+Actionability - can marketplace ops actually intervene based on this prediction, and when?
+
+Part B : Give me a clear verdict. Which one problem should I build first, and what's the one-paragraph business case I'd open my README with? Write it as if explaining to a non-technical ops director, not an ML engineer.
+Be direct. If a candidate is weak, say why specifically  point to data gaps or business logic failures, not vague reasoning.
+
+
+Prompt 3: I've decided to build a late delivery risk prediction model for the Olist marketplace. The problem is now locked.
+Before I write any modeling code, help me do three things:
+Part A Create a readme file and  Write the "Why Not" section for my README (150–200 words). I need to formally rule out the three alternatives I considered. Use these specific reasons  don't soften or generalize them:
+
+Review score prediction: redundant because is_late is its dominant signal (1.72-point gap), bimodal target inflates accuracy artificially, and the intervention window is post-delivery  too late to act
+Seller scoring: a BI/SQL problem, not ML  only 1,343 seller samples, no clean composite target without arbitrary weight choices, a simple late rate threshold recovers ~80% of the value
+Demand forecasting: killed by data sparsity at actionable granularity, zero demand-side features in this dataset, and the marketplace doesn't hold inventory so predictions have no operational hook
+
+Make it sound like a sharp engineer who considered these seriously and rejected them on evidence, not someone who only built one thing because they ran out of time.
+Part B  Define the prediction problem precisely. Give me:
+
+Exact target variable definition (column, condition, edge cases to handle)
+Prediction point: what moment in the order lifecycle does this model fire, and what features are available at that exact moment? Flag any features that would cause leakage if included
+Who acts on this prediction, what action do they take, and within what time window does the intervention need to happen to be useful?
+
+Part C  Identify my 3 biggest modeling risks specific to this problem and dataset. Not generic ML warnings  things like target definition ambiguity, train/test split strategy given the time-series nature of the data, or seller late rate being computed on the full dataset before splitting (leakage risk). For each risk, tell me the specific mitigation I should implement.
+Be precise and direct. I'll use Part B and C to guide every subsequent modeling decision.
+
+
+Prompt 4: That's dope man. So, I'm building a late delivery risk classifier on the Olist dataset. My prediction point is order_approved_at. Before writing any modeling code, I need a complete, production-ready feature engineering pipeline.
+Three constraints that must be respected throughout  do not violate these:
+
+Temporal leakage: Seller historical late rate must use expanding-window with shift(1), computed on time-sorted orders. Never aggregate on the full dataset before splitting.
+Target definition: is_late = delivered_date.dt.normalize() > estimated_date.dt.normalize()  both truncated to date-only. Not raw timestamp comparison.
+Geo join: Aggregate geolocation to median lat/lng per zip_code_prefix before joining. Assert row count unchanged after every merge.
+
+Now build me the following:
+Part A  Full feature set with business rationale.
+For each feature, give: the source table(s), the exact pandas code to compute it, and one sentence on the business hypothesis it encodes. Cover these groups:
+
+Seller reliability: historical late rate (expanding window), order count (experience proxy), seller state
+Shipping complexity: haversine distance seller zip → customer zip, product volumetric weight (l × w × h / 5000), actual weight, freight-to-price ratio
+Order timing: day of week, month, hour of approval, approval lag (approved_at - purchase_timestamp in minutes)
+Order composition: number of items, number of distinct sellers, total order value
+Payment signals: payment installments, payment type (one-hot or ordinal)
+
+Part B  Train/test split strategy.
+Implement a time-based split: train on orders with order_approved_at < 2018-07-01, test on >= 2018-07-01. Show the class balance (late rate) in each split separately  if they diverge significantly, flag it and explain why.
+Part C  Feature matrix assembly.
+Write the complete pipeline that joins all 9 tables, engineers all features, drops leakage columns, and outputs X_train, X_test, y_train, y_test. Include:
+
+Explicit list of columns dropped and why (leakage or post-prediction-point)
+Handling of nulls for each feature group (imputation strategy with justification, not just fillna(0) everywhere)
+Final feature count and a df.info()-style summary
+
+Part D  Baseline before any model.
+Compute two baselines I'll beat:
+
+Majority class classifier (always predict 0)  what's its accuracy, precision, recall, F1?
+Single-feature rule: flag as late if seller_historical_late_rate > 0.10  what's its precision/recall/F1?
+
+These are my floor. Any model that doesn't clearly beat both baselines isn't worth deploying.
+Write production-quality code throughout  functions, not scripts. Each function should have a docstring stating its inputs, outputs, and any assumptions.
+
+
+Prompt 5: Cool so you have  completed feature engineering. Here's my setup:
+
+96,470 delivered orders, 6.8% late (corrected)
+Train: 83,905 orders, 7.1% late (pre-July 2018) | Test: 12,551 orders, 4.8% late (Jul–Oct 2018)
+70 features after one-hot encoding (20 raw)
+Baseline to beat: F1 = 0.103, Recall = 0.233 (seller late rate threshold rule)
+Business constraint: recall ≥ 0.70 is the primary target. A false negative (missed late order) costs a 1–2 star review. A false positive only costs a padded delivery estimate  acceptable.
+
+Part A  Model selection and experiment design.
+I want to compare exactly two models, not more:
+
+Logistic Regression (regularized)  interpretable baseline, fast, good for understanding feature weights
+Gradient Boosted Trees (XGBoost or LightGBM)  likely stronger, handles feature interactions, SHAP-compatible
+
+For each model:
+
+What hyperparameters matter most for this specific problem (imbalanced binary classification, recall-prioritized)?
+What's the right class imbalance strategy  class_weight, scale_pos_weight, SMOTE, or threshold tuning post-training? Justify for each model separately.
+Should I tune threshold at 0.5 or find the optimal threshold on validation? Show me how to find the threshold that maximizes recall subject to precision ≥ 0.20 (minimum acceptable precision floor).
+
+Part B  Experiment tracking.
+Set up MLflow locally to log for each run: hyperparameters, threshold used, and these metrics on the test set: AUC-ROC, AUC-PR, F1, Precision, Recall, and False Negative Rate. Write the logging code as a reusable wrapper function I can call for any sklearn-compatible model.
+Part C  Training code.
+Write train.py as a production module:
+
+Loads features from the pipeline output
+Trains both models with appropriate imbalance handling
+Finds optimal threshold on validation set (not test set  do not touch test set during threshold tuning)
+Logs everything to MLflow
+Saves the best model (by recall @ precision ≥ 0.20) as a pickle with its threshold value stored alongside
+CLI: python train.py --model [lgbm|logistic] --experiment-name <name>
+
+Part D  What I expect to see, and red flags.
+Before I run this, tell me:
+
+What AUC-ROC and recall numbers would indicate the model is working vs. just learning the class imbalance?
+If LightGBM recall is high but precision is below 0.15, what does that tell me about the features?
+If Logistic Regression and LightGBM perform nearly identically, what does that suggest about the problem structure?
+
+Write production-quality code. No notebooks  this goes directly into src/train.py.
+
+
+Important: Do not Use SMOTE. SMOTE on tabular data with categorical features (state one-hots) creates synthetic samples that don't reflect real orders. Use scale_pos_weight for LightGBM and class_weight='balanced' for Logistic Regression instead, then tune threshold post-training. 
+
+Prompt 6: My model training revealed severe temporal non-stationarity in the Olist data. AUC-ROC landed at 0.559 (LightGBM)  barely above random. Key findings:
+
+Monthly late rate swings 1.2% to 19.2% across the dataset
+Distance and freight features invert direction across the train/test split (train AUC 0.60 → test AUC 0.38)
+Only seller_historical_late_rate is stable (0.61 → 0.57)
+Models barely beat the single-feature seller threshold baseline
+
+I'm not hiding this. I need to build an evaluation section and API that are honest about these limitations while still demonstrating what the model does and doesn't do well.
+Part A  Error analysis.
+Using the LightGBM model with stable features only, run the following slices on the test set and report precision, recall, F1, and sample size for each:
+
+By seller late rate bucket: [0–5%), [5–15%), [15–30%), [30%+)
+By macro-region pair (seller region → customer region): top 5 routes by volume
+By month of purchase (show the monthly late rate alongside model recall  this visualizes the non-stationarity directly)
+By order value quartile
+By product category (top 10 by volume)
+
+For each slice where recall < 0.40, flag it as a "blind spot" with a one-line explanation of why the model struggles there.
+Part B  Honest evaluation write-up for README.
+Write a "Model Performance and Limitations" section (300 words) that:
+
+States the test AUC (0.559) and what it means in plain English for a non-technical ops director
+Explains the temporal non-stationarity finding as a data insight, not a modeling failure  what does it tell us about how Olist's logistics changed between 2017 and 2018?
+States clearly: when to trust this model (orders from sellers with 10+ history, stable shipping routes) and when not to (new sellers, volatile periods, extreme late rate months)
+Ends with a concrete production recommendation: rolling retraining schedule, monitoring triggers (if live late rate deviates >2pp from training distribution, flag for retraining)
+
+Do not oversell. Do not bury the weakness. A sharp engineer who finds a real data pathology and explains it clearly is more valuable than one who reports 0.85 AUC on a leaky model.
+Part C  SHAP analysis.
+Run SHAP on the stable-feature LightGBM model:
+
+Global: beeswarm plot of top 10 features by mean absolute SHAP value
+Local: for 3 example orders (one high-risk correct, one false positive, one false negative), generate a waterfall plot and a plain-English explanation sentence: "This order was flagged as high-risk primarily because [seller late rate X%] and [distance Y km], partially offset by [freight ratio Z]"
+Save plots to experiments/shap_plots/
+
+Part D  FastAPI endpoint.
+Build src/serve.py with a single POST endpoint /predict:
+Input schema (realistic, matches what ops would have at order approval time):
+json{
+  "seller_id": "abc123",
+  "seller_historical_late_rate": 0.14,
+  "seller_order_count": 47,
+  "distance_km": 892.3,
+  "product_weight_g": 1200,
+  "freight_value": 28.50,
+  "freight_price_ratio": 0.19,
+  "total_order_value": 149.90,
+  "item_count": 2,
+  "distinct_sellers": 1,
+  "approval_lag_minutes": 23,
+  "purchase_day_of_week": 4,
+  "purchase_month": 8,
+  "payment_installments": 3,
+  "is_credit_card": true,
+  "macro_region_seller": "Southeast",
+  "macro_region_customer": "Northeast"
+}
+Output schema:
+json{
+  "risk_score": 0.73,
+  "prediction": "HIGH_RISK",
+  "threshold_used": 0.31,
+  "top_factors": [
+    {
+      "feature": "seller_historical_late_rate",
+      "direction": "increases_risk",
+      "plain_english": "This seller is late on 14% of orders  nearly double the platform average"
+    },
+    {
+      "feature": "distance_km",
+      "direction": "increases_risk",
+      "plain_english": "892 km delivery distance is in the top 25% of routes on this platform"
+    },
+    {
+      "feature": "macro_region_seller_to_customer",
+      "direction": "increases_risk",
+      "plain_english": "Southeast → Northeast routes have historically higher delay rates"
+    }
+  ],
+  "model_confidence": "LOW",
+  "confidence_note": "Seller has fewer than 10 orders of history. Prediction less reliable."
+}
+Requirements:
+
+model_confidence is LOW if seller_order_count < 10 or seller_historical_late_rate is missing, MEDIUM if AUC on this seller's region pair is below 0.55, HIGH otherwise
+plain_english strings are generated dynamically from SHAP values + feature context, not hardcoded templates
+Include a /health endpoint that returns model version, training date, and a warning if live late rate (passed as optional param) deviates >2pp from training distribution
+Full error handling: missing fields return 422 with field-specific messages
+
+Part E  curl test command and Docker.
+Write the exact curl command to test the endpoint with the sample payload above. Write a minimal Dockerfile that runs uvicorn src.serve:app. Confirm it runs with docker build + docker run instructions.
+
+Prompt 7: cool. My ML assignment repo is complete. Help me write a README.md that opens with the business case, then flows through: problem selection and rejected alternatives, data findings, model results (honest about 0.559 AUC and why), API usage with the curl example, and setup instructions. Structure it so a technical evaluator skimming for 2 minutes sees: sharp problem framing → honest evaluation → working API. No padding. Target 600–800 words total.
+
+
+Prompt 8: Help me write my AI tool usage log. I used Claude Opus 4.6 throughout. Structure it as: (1) how I decomposed the problem into prompts, (2) three specific moments where I overrode or pushed back on AI output with my own judgment, (3) two places AI clearly accelerated work, (4) one place AI was wrong or incomplete and I caught it. The overrides to highlight: rejecting SMOTE in favor of scale_pos_weight, correcting the midnight-truncation target bug before AI flagged it, and choosing stable-only features against AI's initial recommendation to keep all 70. Keep it under 400 words, honest, not a PR exercise.
+
+
+Prompt 9: I have a 45-minute debrief on my ML assignment. The evaluators will probe hardest on: why 0.559 AUC, the temporal non-stationarity finding, my feature leakage mitigations, and metric selection. For each of these four topics, give me: the one-paragraph answer I should give, one follow-up question they're likely to ask, and my answer to that follow-up. Be direct, I need crisp answers, not essays.
